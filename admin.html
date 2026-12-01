@@ -5,7 +5,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>Store Admin — Élan Beauty</title>
+  <meta name="theme-color" content="#fbf7f3">
+  <title>ÉLAN BEAUTY — Admin Dashboard</title>
+  <meta name="description" content="ÉLAN BEAUTY store administration dashboard.">
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -16,11 +18,10 @@
       <a href="index.html" class="back-link">← View storefront</a>
     </header>
 
-    <!-- LOGIN -->
     <section class="login-card" id="loginView">
       <p class="eyebrow">STORE MANAGEMENT</p>
       <h1>Welcome back.</h1>
-      <p class="muted">Sign in to manage your product catalogue and store settings.</p>
+      <p class="muted">Sign in to manage your ÉLAN BEAUTY catalogue.</p>
 
       <form id="loginForm">
         <label>
@@ -36,26 +37,19 @@
         <button class="primary" type="submit">Sign in</button>
         <p class="error" id="loginError" aria-live="polite"></p>
       </form>
-
-      <p class="security-note">
-        Demo static-site login: credentials are stored in the JavaScript source.
-        This is not secure authentication.
-      </p>
     </section>
 
-    <!-- DASHBOARD -->
     <section id="dashboard" hidden>
 
       <div class="dash-title">
         <div>
           <p class="eyebrow">ÉLAN BEAUTY / ADMIN</p>
           <h1>Store dashboard</h1>
-          <p class="muted">Manage your catalogue on this browser.</p>
+          <p class="muted">Manage your shared product catalogue.</p>
         </div>
         <button id="logout" class="secondary">Log out</button>
       </div>
 
-      <!-- STATS -->
       <div class="stats">
         <div>
           <span>Products</span>
@@ -66,14 +60,13 @@
           <strong id="statCategories">0</strong>
         </div>
         <div>
-          <span>Cart data</span>
-          <strong>Local</strong>
+          <span>Catalogue</span>
+          <strong>GitHub API</strong>
         </div>
       </div>
 
       <div class="admin-grid">
 
-        <!-- PRODUCT FORM -->
         <section class="panel">
           <div class="panel-heading">
             <div>
@@ -83,41 +76,22 @@
           </div>
 
           <form id="productForm">
-
             <input type="hidden" id="productId">
 
             <label>
               Product name
-              <input
-                id="productName"
-                maxlength="80"
-                required
-                placeholder="e.g. Dew Drop Serum"
-              >
+              <input id="productName" maxlength="80" required placeholder="e.g. Dew Drop Serum">
             </label>
 
             <label>
               Description
-              <textarea
-                id="productDescription"
-                rows="3"
-                maxlength="220"
-                placeholder="A short product description"
-              ></textarea>
+              <textarea id="productDescription" rows="3" maxlength="220" placeholder="A short product description"></textarea>
             </label>
 
             <div class="form-row">
-
               <label>
                 Price (₹)
-                <input
-                  id="productPrice"
-                  type="number"
-                  min="0"
-                  step="1"
-                  required
-                  placeholder="649"
-                >
+                <input id="productPrice" type="number" min="0" step="1" required placeholder="649">
               </label>
 
               <label>
@@ -128,50 +102,25 @@
                   <option value="Haircare">Haircare</option>
                   <option value="Fragrance">Fragrance</option>
                   <option value="Bath & Body">Bath & Body</option>
+                  <option value="Other">Other</option>
                 </select>
               </label>
-
             </div>
 
-            <!-- PRODUCT IMAGE -->
             <div class="form-row">
-
               <label>
                 Product photo
-                <input
-                  id="productImage"
-                  type="file"
-                  accept="image/*"
-                >
+                <input id="productImage" type="file" accept="image/*">
               </label>
 
               <div class="image-preview-wrap">
-                <img
-                  id="imagePreview"
-                  alt="Product image preview"
-                  hidden
-                >
-
-                <button
-                  type="button"
-                  class="secondary"
-                  id="removeImage"
-                  hidden
-                >
-                  Remove photo
-                </button>
-
-                <small>
-                  Tip: use compressed JPG/WebP images.
-                  Browser storage has limited space.
-                </small>
+                <img id="imagePreview" alt="Product image preview" hidden>
+                <button type="button" class="secondary" id="removeImage" hidden>Remove photo</button>
+                <small>Shared image upload will be configured separately.</small>
               </div>
-
             </div>
 
-            <!-- VISUAL STYLE -->
             <div class="form-row">
-
               <label>
                 Visual style
                 <select id="productStyle">
@@ -188,23 +137,13 @@
 
               <label>
                 Badge (optional)
-                <input
-                  id="productBadge"
-                  maxlength="18"
-                  placeholder="BESTSELLER"
-                >
+                <input id="productBadge" maxlength="18" placeholder="BESTSELLER">
               </label>
-
             </div>
 
-            <!-- FEATURED AND STOCK STATUS -->
             <div class="product-options">
-
               <label class="option-item">
-                <input
-                  type="checkbox"
-                  id="featuredProduct"
-                >
+                <input type="checkbox" id="featuredProduct">
                 <span>
                   <strong>Featured Product</strong>
                   <small>Show this product on the homepage.</small>
@@ -212,98 +151,57 @@
               </label>
 
               <label class="option-item">
-                <input
-                  type="checkbox"
-                  id="productInStock"
-                  checked
-                >
+                <input type="checkbox" id="productInStock" checked>
                 <span>
                   <strong>In Stock</strong>
                   <small>Allow customers to purchase this product.</small>
                 </span>
               </label>
-
             </div>
 
-            <!-- FORM ACTIONS -->
             <div class="form-actions">
-              <button class="primary" type="submit" id="saveProduct">
-                Add product
-              </button>
-
-              <button
-                class="secondary"
-                type="button"
-                id="cancelEdit"
-                hidden
-              >
-                Cancel edit
-              </button>
+              <button class="primary" type="submit" id="saveProduct">Add product</button>
+              <button class="secondary" type="button" id="cancelEdit" hidden>Cancel edit</button>
             </div>
 
             <p class="success" id="formMessage" aria-live="polite"></p>
-
           </form>
         </section>
 
-        <!-- STORE SETTINGS -->
         <section class="panel settings-panel">
-
           <p class="eyebrow">STORE SETTINGS</p>
           <h2>WhatsApp checkout</h2>
-
-          <p class="muted">
-            This number is used for Buy All and contact links on this browser.
-          </p>
+          <p class="muted">Update your store WhatsApp contact number.</p>
 
           <form id="settingsForm">
-
             <label>
               WhatsApp number
-              <input
-                id="whatsappNumber"
-                inputmode="numeric"
-                placeholder="7736948900"
-                required
-              >
+              <input id="whatsappNumber" inputmode="numeric" placeholder="7736948900" required>
             </label>
 
-            <button class="primary" type="submit">
-              Save WhatsApp number
-            </button>
-
+            <button class="primary" type="submit">Save WhatsApp number</button>
             <p class="success" id="settingsMessage" aria-live="polite"></p>
-
           </form>
 
           <div class="warning">
-            <strong>Static hosting limitation</strong>
-            <p>
-              Changes are saved in this browser's localStorage only.
-              Visitors on other devices will not receive these changes.
-              Clearing browser data also removes them.
-            </p>
+            <strong>Settings storage</strong>
+            <p>WhatsApp settings are currently saved in this browser only. Shared settings sync is not configured yet.</p>
           </div>
-
         </section>
 
       </div>
 
-      <!-- INVENTORY -->
       <section class="panel inventory">
-
         <div class="inventory-head">
           <div>
             <p class="eyebrow">YOUR STORE</p>
             <h2>All products</h2>
           </div>
-
           <span id="productCount" class="count-pill">0 items</span>
         </div>
 
         <div class="table-wrap">
           <table>
-
             <thead>
               <tr>
                 <th>Product</th>
@@ -314,65 +212,42 @@
                 <th>Actions</th>
               </tr>
             </thead>
-
             <tbody id="productRows"></tbody>
-
           </table>
         </div>
 
         <p class="muted table-note">
-          Product updates are visible only in this browser unless you
-          manually export and publish the data.
+          Product catalogue changes are saved through the Cloudflare API to GitHub.
         </p>
-
       </section>
 
-      <!-- BACKUP AND RESTORE -->
       <section class="panel data-panel">
-
         <div>
           <p class="eyebrow">BACKUP & RESTORE</p>
           <h2>Catalogue data</h2>
-
-          <p class="muted">
-            Export a JSON backup before clearing browser data.
-            Import it on this same browser to restore your catalogue
-            and WhatsApp setting.
-          </p>
+          <p class="muted">Export a JSON backup or import a catalogue backup.</p>
         </div>
 
         <div class="data-actions">
-
-          <button class="secondary" id="exportData">
-            Export backup
-          </button>
+          <button class="secondary" id="exportData">Export backup</button>
 
           <label class="file-button">
             Import backup
-            <input
-              type="file"
-              id="importData"
-              accept="application/json"
-            >
+            <input type="file" id="importData" accept="application/json">
           </label>
 
-          <button class="danger-outline" id="resetData">
-            Reset catalogue
-          </button>
-
+          <button class="danger-outline" id="resetData">Reload catalogue</button>
         </div>
-
       </section>
 
     </section>
 
     <footer class="admin-footer">
-      Élan Beauty · Static admin demo
+      ÉLAN BEAUTY · Store Management
     </footer>
 
   </main>
 
   <script src="admin.js"></script>
-
 </body>
 </html>

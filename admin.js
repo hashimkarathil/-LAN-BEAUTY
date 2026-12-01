@@ -1,19 +1,19 @@
 
 /* =====================================================
    ÉLAN BEAUTY - ADMIN PANEL
-   GitHub + Cloudflare Worker API
+   GitHub Products API + Cloudflare Worker Login
 ===================================================== */
 
 const API_URL = "https://elan-beauty-api.officialhashimk.workers.dev";
 
 const ADMIN_USERNAME = "admin";
+
 const SESSION_KEY = "elan_admin_session";
 const API_PASSWORD_KEY = "elan_api_password";
 
 const KEYS = {
   products: "elan_products_v1",
-  settings: "elan_settings_v1",
-  cart: "elan_cart_v1"
+  settings: "elan_settings_v1"
 };
 
 const DEFAULT_SETTINGS = {
@@ -22,74 +22,47 @@ const DEFAULT_SETTINGS = {
 
 const $ = id => document.getElementById(id);
 
-const read = (key, fallback) => {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
-  } catch {
-    return fallback;
-  }
-};
-
 let products = [];
-let settings = read(KEYS.settings, DEFAULT_SETTINGS);
-
-let selectedImage = "";
-let imageChanged = false;
-let catalogueLoaded = false;
-let adminApiPassword = sessionStorage.getItem(API_PASSWORD_KEY) || "";
-
-const money = value =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0
-  }).format(Number(value) || 0);
-
+let settings = { ...DEFAULT_SETTINGS };
+let adminApiPassword = "";
+let editingProductId = null;
 
 /* =====================================================
    HELPERS
 ===================================================== */
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
+function escapeHTML(value = "") {
+  return String(value).replace(/[&<>"']/g, char => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
-    "'": "&#39;"
-  }[char]));
+    "'": "&#039;"
+  })[char]);
 }
 
-function normalizeProduct(product) {
-  return {
-    ...product,
-    id: String(product.id),
-    name: String(product.name || ""),
-    description: String(product.description || ""),
-    price: Number(product.price) || 0,
-    category: product.category || "Skincare",
-    image: product.image || "",
-    featured: product.featured === true,
-    inStock: product.inStock !== false,
-    style: product.style || "",
-    badge: product.badge || ""
-  };
+function money(amount) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2
+  }).format(Number(amount) || 0);
 }
 
-function showMessage(elementId, message) {
+function makeProductId() {
+  return "elan-" + Date.now().toString(36);
+}
+
+function showMessage(elementId, message, isError = false) {
   const element = $(elementId);
   if (!element) return;
 
   element.textContent = message;
+  element.style.color = isError ? "#c0392b" : "#27834a";
 }
-
-function clearMessage(elementId) {
-  showMessage(elementId, "");
-}
-
 
 /* =====================================================
-   GITHUB API
+   API CONNECTION
 ===================================================== */
 
 async function apiRequest(method = "GET", body = null) {
@@ -106,25 +79,13 @@ async function apiRequest(method = "GET", body = null) {
   const response = await fetch(`${API_URL}/products`, {
     method,
     headers,
-    cache: "no-store",
-    ...(body ? { body: JSON.stringify(body) } : {})
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store"
   });
 
-  let result;
-
-  try {
-    result = await response.json();
-  } catch {
-    throw new Error("Invalid response from API.");
-  }
+  const result = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    if (response.status === 401) {
-      sessionStorage.removeItem(API_PASSWORD_KEY);
-      sessionStorage.removeItem(SESSION_KEY);
-      adminApiPassword = "";
-    }
-
     throw new Error(result.error || `API error: ${response.status}`);
   }
 
@@ -135,101 +96,44 @@ async function loadCatalogue() {
   try {
     const data = await apiRequest("GET");
 
-    if (!data || !Array.isArray(data.products)) {
-      throw new Error("Invalid GitHub catalogue format.");
+    if (!Array.isArray(data.products)) {
+      throw new Error("Invalid catalogue response.");
     }
 
-    products = data.products.map(normalizeProduct);
+    products = data.products;
 
-    localStorage.setItem(
-      KEYS.products,
-      JSON.stringify(products)
-    );
-
-    catalogueLoaded = true;
+    localStorage.setItem(KEYS.products, JSON.stringify(products));
 
     return true;
-
   } catch (error) {
     console.error("Catalogue loading failed:", error);
-
-    products = [];
-    catalogueLoaded = false;
-
-    return false;
+    throw error;
   }
 }
 
 async function saveProducts() {
-  if (!catalogueLoaded) {
-    alert("Catalogue is not loaded. Please reload the Admin Panel.");
-    return false;
-  }
-
-  // Base64 image uploads are not supported by this JSON API.
-  if (products.some(product =>
+  // Base64 images are not supported by the current shared API.
+  const hasBase64Image = products.some(product =>
     typeof product.image === "string" &&
     product.image.startsWith("data:")
-  )) {
-    alert(
-      "Image upload is not connected to shared image storage yet. " +
-      "Please remove the newly uploaded image and try again."
+  );
+
+  if (hasBase64Image) {
+    throw new Error(
+      "Base64 image upload is not supported yet. Remove the uploaded image and try again."
     );
-    return false;
   }
 
-  try {
-    const result = await apiRequest("PUT", {
-      store: "ÉLAN BEAUTY",
-      currency: "INR",
-      products
-    });
+  const result = await apiRequest("PUT", {
+    store: "ÉLAN BEAUTY",
+    currency: "INR",
+    products
+  });
 
-    if (!result.success) {
-      throw new Error("GitHub did not confirm the update.");
-    }
+  localStorage.setItem(KEYS.products, JSON.stringify(products));
 
-    localStorage.setItem(
-      KEYS.products,
-      JSON.stringify(products)
-    );
-
-    return true;
-
-  } catch (error) {
-    console.error("GitHub save failed:", error);
-
-    alert(
-      "Could not save products to GitHub.\n\n" +
-      error.message
-    );
-
-    return false;
-  }
+  return result;
 }
-
-
-/* =====================================================
-   LOCAL SETTINGS
-   WhatsApp setting is currently browser-only.
-===================================================== */
-
-function saveSettings() {
-  try {
-    localStorage.setItem(
-      KEYS.settings,
-      JSON.stringify(settings)
-    );
-
-    return true;
-
-  } catch (error) {
-    console.error(error);
-    alert("Could not save store settings in this browser.");
-    return false;
-  }
-}
-
 
 /* =====================================================
    LOGIN AND DASHBOARD
@@ -255,43 +159,54 @@ async function login(event) {
     return;
   }
 
-  adminApiPassword = password;
+  $("loginError").textContent = "Verifying login...";
 
-  $("loginError").textContent = "Checking connection...";
+  const submitButton = $("loginForm").querySelector('button[type="submit"]');
+
+  if (submitButton) submitButton.disabled = true;
 
   try {
-    // Test password by attempting an authenticated update is unsafe.
-    // Instead, load the catalogue and retain password for future saves.
-    const data = await apiRequest("GET");
+    const response = await fetch(`${API_URL}/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ password }),
+      cache: "no-store"
+    });
 
-    if (!data || !Array.isArray(data.products)) {
-      throw new Error("Could not load product catalogue.");
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error("Incorrect username or password.");
     }
 
-    products = data.products.map(normalizeProduct);
-    catalogueLoaded = true;
+    adminApiPassword = password;
+
+    await loadCatalogue();
 
     sessionStorage.setItem(API_PASSWORD_KEY, password);
     sessionStorage.setItem(SESSION_KEY, "active");
-
-    localStorage.setItem(
-      KEYS.products,
-      JSON.stringify(products)
-    );
 
     $("loginError").textContent = "";
 
     showDashboard();
 
   } catch (error) {
-    console.error(error);
+    console.error("Login failed:", error);
 
     adminApiPassword = "";
 
+    sessionStorage.removeItem(API_PASSWORD_KEY);
+    sessionStorage.removeItem(SESSION_KEY);
+
     $("loginError").textContent =
-      "Could not connect. Check your login and API settings.";
+      error.message || "Could not connect to the server.";
 
     $("password").value = "";
+
+  } finally {
+    if (submitButton) submitButton.disabled = false;
   }
 }
 
@@ -310,371 +225,384 @@ $("logout").addEventListener("click", () => {
   $("loginError").textContent = "";
 });
 
-
 /* =====================================================
-   INVENTORY RENDER
+   PRODUCT RENDERING
 ===================================================== */
 
 function render() {
+  renderProducts();
+  renderStats();
+}
+
+function renderStats() {
   $("statProducts").textContent = products.length;
 
-  $("statCategories").textContent =
-    new Set(products.map(product => product.category)).size;
-
-  $("productCount").textContent = `${products.length} items`;
-
-  $("productRows").innerHTML = products.length
-    ? products.map(product => {
-        const featuredStatus = product.featured
-          ? '<span class="featured-badge">FEATURED</span>'
-          : '<span class="not-featured">No</span>';
-
-        const stockStatus = product.inStock
-          ? '<span class="status-badge status-instock">IN STOCK</span>'
-          : '<span class="status-badge status-outstock">OUT OF STOCK</span>';
-
-        return `
-          <tr>
-            <td class="product-cell">
-              <strong>${escapeHtml(product.name)}</strong>
-              <small>${escapeHtml(product.description)}</small>
-            </td>
-
-            <td>${escapeHtml(product.category)}</td>
-            <td>${money(product.price)}</td>
-            <td>${featuredStatus}</td>
-            <td>${stockStatus}</td>
-
-            <td>
-              <div class="row-actions">
-                <button type="button" data-edit="${escapeHtml(product.id)}">
-                  Edit
-                </button>
-
-                <button
-                  type="button"
-                  class="delete"
-                  data-delete="${escapeHtml(product.id)}"
-                >
-                  Delete
-                </button>
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join("")
-    : `
-      <tr>
-        <td colspan="6" class="empty-row">
-          No products yet. Add your first product above.
-        </td>
-      </tr>
-    `;
-}
-
-
-/* =====================================================
-   RESET PRODUCT FORM
-===================================================== */
-
-function resetForm() {
-  $("productForm").reset();
-
-  $("productId").value = "";
-
-  selectedImage = "";
-  imageChanged = false;
-
-  $("imagePreview").hidden = true;
-  $("imagePreview").src = "";
-
-  $("removeImage").hidden = true;
-
-  $("formHeading").textContent = "Add a product";
-  $("saveProduct").textContent = "Add product";
-
-  $("cancelEdit").hidden = true;
-
-  $("productInStock").checked = true;
-  $("featuredProduct").checked = false;
-}
-
-$("cancelEdit").addEventListener("click", resetForm);
-
-
-/* =====================================================
-   IMAGE UPLOAD
-   Shared image hosting is not connected yet.
-===================================================== */
-
-$("productImage").addEventListener("change", event => {
-  const file = event.target.files[0];
-
-  if (!file) return;
-
-  if (!file.type.startsWith("image/")) {
-    alert("Please choose a valid image file.");
-    event.target.value = "";
-    return;
-  }
-
-  if (file.size > 1.5 * 1024 * 1024) {
-    alert("Please choose an image smaller than 1.5 MB.");
-    event.target.value = "";
-    return;
-  }
-
-  const reader = new FileReader();
-
-  reader.onload = () => {
-    selectedImage = reader.result;
-    imageChanged = true;
-
-    $("imagePreview").src = selectedImage;
-    $("imagePreview").hidden = false;
-    $("removeImage").hidden = false;
-  };
-
-  reader.onerror = () => {
-    alert("Could not read this image.");
-  };
-
-  reader.readAsDataURL(file);
-});
-
-$("removeImage").addEventListener("click", () => {
-  selectedImage = "";
-  imageChanged = true;
-
-  $("imagePreview").src = "";
-  $("imagePreview").hidden = true;
-
-  $("removeImage").hidden = true;
-  $("productImage").value = "";
-});
-
-
-/* =====================================================
-   ADD AND UPDATE PRODUCT
-===================================================== */
-
-$("productForm").addEventListener("submit", async event => {
-  event.preventDefault();
-
-  if (!catalogueLoaded) {
-    alert("Please reload the catalogue before saving.");
-    return;
-  }
-
-  const id = $("productId").value;
-  const existing = products.find(product => product.id === id);
-
-  const item = {
-    id: id || `elan-custom-${Date.now()}`,
-
-    name: $("productName").value.trim(),
-
-    description: $("productDescription").value.trim(),
-
-    price: Number($("productPrice").value),
-
-    category: $("productCategory").value,
-
-    style: $("productStyle").value,
-
-    badge: $("productBadge").value.trim().toUpperCase(),
-
-    image: imageChanged
-      ? selectedImage
-      : (existing?.image || ""),
-
-    featured: $("featuredProduct").checked,
-
-    inStock: $("productInStock").checked
-  };
-
-  if (!item.name) {
-    alert("Please enter a product name.");
-    return;
-  }
-
-  if (!Number.isFinite(item.price) || item.price < 0) {
-    alert("Please enter a valid product price.");
-    return;
-  }
-
-  if (item.image.startsWith("data:")) {
-    alert(
-      "Shared image storage is not connected yet. " +
-      "Please remove the uploaded image before saving."
-    );
-    return;
-  }
-
-  const previousProducts = [...products];
-
-  if (id) {
-    products = products.map(product =>
-      product.id === id ? item : product
-    );
-  } else {
-    products.unshift(item);
-  }
-
-  $("saveProduct").disabled = true;
-  $("saveProduct").textContent = "Saving...";
-
-  const saved = await saveProducts();
-
-  $("saveProduct").disabled = false;
-  $("saveProduct").textContent = id ? "Save changes" : "Add product";
-
-  if (!saved) {
-    products = previousProducts;
-    render();
-    return;
-  }
-
-  render();
-  resetForm();
-
-  showMessage(
-    "formMessage",
-    id
-      ? "Product updated successfully on the website!"
-      : "Product added successfully to the website!"
+  const categories = new Set(
+    products.map(product => product.category).filter(Boolean)
   );
 
-  setTimeout(() => clearMessage("formMessage"), 3000);
-});
+  $("statCategories").textContent = categories.size;
+  $("productCount").textContent = products.length;
+}
 
+function renderProducts() {
+  const container = $("productRows");
 
-/* =====================================================
-   EDIT AND DELETE PRODUCTS
-===================================================== */
+  if (!container) return;
 
-$("productRows").addEventListener("click", async event => {
+  if (!products.length) {
+    container.innerHTML = `
+      <tr>
+        <td colspan="6">No products found.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  container.innerHTML = products.map(product => `
+    <tr>
+      <td>
+        <strong>${escapeHTML(product.name)}</strong>
+        <br>
+        <small>${escapeHTML(product.id)}</small>
+      </td>
+
+      <td>${escapeHTML(product.category || "Other")}</td>
+
+      <td>${money(product.price)}</td>
+
+      <td>
+        ${product.inStock
+          ? '<span class="status-in-stock">In Stock</span>'
+          : '<span class="status-out-stock">Out of Stock</span>'}
+      </td>
+
+      <td>
+        ${product.featured ? "Yes" : "No"}
+      </td>
+
+      <td>
+        <button type="button" data-edit="${escapeHTML(product.id)}">
+          Edit
+        </button>
+
+        <button type="button" data-delete="${escapeHTML(product.id)}">
+          Delete
+        </button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+$("productRows").addEventListener("click", event => {
   const editButton = event.target.closest("[data-edit]");
   const deleteButton = event.target.closest("[data-delete]");
 
   if (editButton) {
-    const product = products.find(
-      item => item.id === editButton.dataset.edit
-    );
-
-    if (!product) return;
-
-    selectedImage = product.image || "";
-    imageChanged = false;
-
-    $("imagePreview").src = selectedImage;
-    $("imagePreview").hidden = !selectedImage;
-    $("removeImage").hidden = !selectedImage;
-
-    $("productId").value = product.id;
-    $("productName").value = product.name;
-    $("productDescription").value = product.description || "";
-    $("productPrice").value = product.price;
-    $("productCategory").value = product.category;
-    $("productStyle").value = product.style || "";
-    $("productBadge").value = product.badge || "";
-
-    $("featuredProduct").checked = product.featured === true;
-    $("productInStock").checked = product.inStock !== false;
-
-    $("formHeading").textContent = "Edit product";
-    $("saveProduct").textContent = "Save changes";
-    $("cancelEdit").hidden = false;
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth"
-    });
+    editProduct(editButton.dataset.edit);
   }
 
   if (deleteButton) {
-    const product = products.find(
-      item => item.id === deleteButton.dataset.delete
-    );
-
-    if (!product) return;
-
-    if (!confirm(`Delete "${product.name}" from the website?`)) {
-      return;
-    }
-
-    const previousProducts = [...products];
-
-    products = products.filter(
-      item => item.id !== product.id
-    );
-
-    const saved = await saveProducts();
-
-    if (!saved) {
-      products = previousProducts;
-      render();
-      return;
-    }
-
-    render();
-
-    if ($("productId").value === product.id) {
-      resetForm();
-    }
-
-    alert("Product deleted successfully from the website.");
+    deleteProduct(deleteButton.dataset.delete);
   }
 });
 
+/* =====================================================
+   PRODUCT FORM
+===================================================== */
+
+function resetProductForm() {
+  $("productForm").reset();
+
+  $("productId").value = "";
+  $("formHeading").textContent = "Add New Product";
+  $("saveProduct").textContent = "Save Product";
+
+  $("cancelEdit").hidden = true;
+
+  editingProductId = null;
+
+  const preview = $("imagePreview");
+
+  if (preview) {
+    preview.src = "";
+    preview.hidden = true;
+  }
+
+  showMessage("formMessage", "");
+}
+
+$("productForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = $("productName").value.trim();
+  const description = $("productDescription").value.trim();
+  const price = Number($("productPrice").value);
+
+  if (!name || !Number.isFinite(price) || price < 0) {
+    showMessage("formMessage", "Enter a valid product name and price.", true);
+    return;
+  }
+
+  const existingProduct = editingProductId
+    ? products.find(product => product.id === editingProductId)
+    : null;
+
+  const imageInput = $("productImage");
+  const uploadedImage = imageInput.files && imageInput.files[0];
+
+  let image = existingProduct?.image || "";
+
+  if (uploadedImage) {
+    try {
+      image = await readImageAsDataURL(uploadedImage);
+    } catch (error) {
+      showMessage("formMessage", error.message, true);
+      return;
+    }
+  }
+
+  const product = {
+    id: editingProductId || makeProductId(),
+    name,
+    description,
+    price,
+    category: $("productCategory").value || "Other",
+    style: $("productStyle").value || "default",
+    badge: $("productBadge").value.trim(),
+    image,
+    featured: $("featuredProduct").checked,
+    inStock: $("productInStock").checked
+  };
+
+  const previousProducts = [...products];
+
+  if (editingProductId) {
+    products = products.map(item =>
+      item.id === editingProductId ? product : item
+    );
+  } else {
+    products.unshift(product);
+  }
+
+  $("saveProduct").disabled = true;
+  showMessage("formMessage", "Saving to GitHub...");
+
+  try {
+    await saveProducts();
+
+    render();
+    resetProductForm();
+
+    showMessage(
+      "formMessage",
+      "Product saved successfully to GitHub."
+    );
+
+  } catch (error) {
+    products = previousProducts;
+    render();
+
+    showMessage(
+      "formMessage",
+      error.message || "Could not save product.",
+      true
+    );
+
+  } finally {
+    $("saveProduct").disabled = false;
+  }
+});
+
+/* =====================================================
+   IMAGE PREVIEW
+===================================================== */
+
+function readImageAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("Please select a valid image."));
+      return;
+    }
+
+    if (file.size > 3 * 1024 * 1024) {
+      reject(new Error("Image size must be below 3 MB."));
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Could not read image."));
+
+    reader.readAsDataURL(file);
+  });
+}
+
+$("productImage").addEventListener("change", async event => {
+  const file = event.target.files[0];
+
+  if (!file) return;
+
+  try {
+    const imageData = await readImageAsDataURL(file);
+
+    $("imagePreview").src = imageData;
+    $("imagePreview").hidden = false;
+
+  } catch (error) {
+    showMessage("formMessage", error.message, true);
+    event.target.value = "";
+  }
+});
+
+$("removeImage").addEventListener("click", () => {
+  $("productImage").value = "";
+
+  const preview = $("imagePreview");
+
+  if (preview) {
+    preview.src = "";
+    preview.hidden = true;
+  }
+
+  if (editingProductId) {
+    const product = products.find(item => item.id === editingProductId);
+
+    if (product) {
+      product.image = "";
+    }
+  }
+});
+
+/* =====================================================
+   EDIT PRODUCT
+===================================================== */
+
+function editProduct(id) {
+  const product = products.find(item => item.id === id);
+
+  if (!product) return;
+
+  editingProductId = id;
+
+  $("productId").value = product.id;
+  $("productName").value = product.name || "";
+  $("productDescription").value = product.description || "";
+  $("productPrice").value = product.price ?? "";
+  $("productCategory").value = product.category || "Other";
+  $("productStyle").value = product.style || "";
+  $("productBadge").value = product.badge || "";
+
+  $("featuredProduct").checked = Boolean(product.featured);
+  $("productInStock").checked = product.inStock !== false;
+
+  $("productImage").value = "";
+
+  if (product.image && !product.image.startsWith("data:")) {
+    $("imagePreview").src = product.image;
+    $("imagePreview").hidden = false;
+  } else {
+    $("imagePreview").src = "";
+    $("imagePreview").hidden = true;
+  }
+
+  $("formHeading").textContent = "Edit Product";
+  $("saveProduct").textContent = "Update Product";
+  $("cancelEdit").hidden = false;
+
+  showMessage("formMessage", "");
+
+  $("productForm").scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
+
+$("cancelEdit").addEventListener("click", resetProductForm);
+
+/* =====================================================
+   DELETE PRODUCT
+===================================================== */
+
+async function deleteProduct(id) {
+  const product = products.find(item => item.id === id);
+
+  if (!product) return;
+
+  if (!confirm(`Delete "${product.name}"?`)) return;
+
+  const previousProducts = [...products];
+
+  products = products.filter(item => item.id !== id);
+
+  render();
+
+  try {
+    await saveProducts();
+
+    showMessage("formMessage", "Product deleted successfully.");
+
+    if (editingProductId === id) {
+      resetProductForm();
+    }
+
+  } catch (error) {
+    products = previousProducts;
+    render();
+
+    showMessage(
+      "formMessage",
+      error.message || "Could not delete product.",
+      true
+    );
+  }
+}
 
 /* =====================================================
    WHATSAPP SETTINGS
    Currently saved only in this browser.
 ===================================================== */
 
+try {
+  const savedSettings = JSON.parse(
+    localStorage.getItem(KEYS.settings) || "{}"
+  );
+
+  settings = {
+    ...DEFAULT_SETTINGS,
+    ...savedSettings
+  };
+} catch {
+  settings = { ...DEFAULT_SETTINGS };
+}
+
 $("settingsForm").addEventListener("submit", event => {
   event.preventDefault();
 
-  const number = $("whatsappNumber").value.replace(/\D/g, "");
+  settings.whatsapp = $("whatsappNumber").value.trim();
 
-  if (number.length < 10 || number.length > 15) {
-    $("settingsMessage").textContent =
-      "Enter a valid number including country code where required.";
+  localStorage.setItem(KEYS.settings, JSON.stringify(settings));
 
-    return;
-  }
-
-  settings = {
-    ...settings,
-    whatsapp: number
-  };
-
-  if (!saveSettings()) return;
-
-  $("settingsMessage").textContent =
-    "WhatsApp number saved in this browser only.";
-
-  setTimeout(() => {
-    $("settingsMessage").textContent = "";
-  }, 3000);
+  showMessage(
+    "settingsMessage",
+    "WhatsApp setting saved in this browser."
+  );
 });
 
-
 /* =====================================================
-   EXPORT JSON BACKUP
+   EXPORT PRODUCTS
 ===================================================== */
 
 $("exportData").addEventListener("click", () => {
-  const backup = {
+  const data = {
     store: "ÉLAN BEAUTY",
     currency: "INR",
-    products,
-    settings
+    products
   };
 
   const blob = new Blob(
-    [JSON.stringify(backup, null, 2)],
+    [JSON.stringify(data, null, 2)],
     { type: "application/json" }
   );
 
@@ -682,18 +610,15 @@ $("exportData").addEventListener("click", () => {
   const link = document.createElement("a");
 
   link.href = url;
-  link.download = "elan-store-backup.json";
+  link.download = "elan-beauty-products.json";
 
-  document.body.appendChild(link);
   link.click();
-  link.remove();
 
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  URL.revokeObjectURL(url);
 });
 
-
 /* =====================================================
-   IMPORT JSON BACKUP
+   IMPORT PRODUCTS
 ===================================================== */
 
 $("importData").addEventListener("change", async event => {
@@ -702,124 +627,91 @@ $("importData").addEventListener("change", async event => {
   if (!file) return;
 
   try {
-    const data = JSON.parse(await file.text());
+    const imported = JSON.parse(await file.text());
 
-    if (!Array.isArray(data.products)) {
-      throw new Error("Invalid backup file.");
+    if (!Array.isArray(imported.products)) {
+      throw new Error("Invalid JSON file. Products array is missing.");
     }
 
-    const importedProducts = data.products.map(product => {
-      if (
-        !product ||
-        !product.id ||
-        !product.name ||
-        !Number.isFinite(Number(product.price))
-      ) {
-        throw new Error("Invalid product data.");
-      }
-
-      return normalizeProduct(product);
-    });
-
-    if (importedProducts.some(product =>
-      typeof product.image === "string" &&
-      product.image.startsWith("data:")
+    if (!confirm(
+      `Import ${imported.products.length} products? This replaces the current catalogue.`
     )) {
-      throw new Error(
-        "This backup contains embedded images. " +
-        "Shared image storage is not connected yet."
-      );
-    }
-
-    if (!confirm("Import these products and replace the current GitHub catalogue?")) {
       return;
     }
 
-    const previousProducts = products;
+    const previousProducts = [...products];
 
-    products = importedProducts;
+    products = imported.products;
 
-    const saved = await saveProducts();
-
-    if (!saved) {
-      products = previousProducts;
-      render();
-      return;
-    }
-
-    if (data.settings && typeof data.settings.whatsapp === "string") {
-      settings = {
-        ...DEFAULT_SETTINGS,
-        ...data.settings
-      };
-
-      saveSettings();
-      $("whatsappNumber").value = settings.whatsapp || "";
-    }
+    await saveProducts();
 
     render();
-    resetForm();
 
-    alert("Backup imported and products saved to GitHub.");
+    showMessage("formMessage", "Products imported successfully.");
 
   } catch (error) {
-    console.error(error);
-
-    alert(
-      "Could not import this file.\n\n" + error.message
+    showMessage(
+      "formMessage",
+      error.message || "Could not import products.",
+      true
     );
-  } finally {
-    event.target.value = "";
   }
+
+  event.target.value = "";
 });
 
-
 /* =====================================================
-   REFRESH CATALOGUE FROM GITHUB
+   RESET / RELOAD CATALOGUE
 ===================================================== */
 
 $("resetData").addEventListener("click", async () => {
-  if (
-    !confirm(
-      "Reload the latest catalogue from GitHub? " +
-      "Unsaved local changes will be discarded."
-    )
-  ) {
+  if (!confirm(
+    "Reload the latest catalogue from GitHub? Unsaved changes will be lost."
+  )) {
     return;
   }
 
-  const loaded = await loadCatalogue();
+  try {
+    await loadCatalogue();
 
-  if (!loaded) {
-    alert("Could not reload the GitHub catalogue.");
-    return;
+    resetProductForm();
+    render();
+
+    showMessage("formMessage", "Catalogue reloaded from GitHub.");
+
+  } catch (error) {
+    showMessage(
+      "formMessage",
+      error.message || "Could not reload catalogue.",
+      true
+    );
   }
-
-  render();
-  resetForm();
-
-  alert("Latest GitHub catalogue loaded successfully.");
 });
 
-
 /* =====================================================
-   INITIALIZE
+   INITIALIZE ADMIN
 ===================================================== */
 
 async function initializeAdmin() {
-  const active = sessionStorage.getItem(SESSION_KEY) === "active";
+  const savedSession = sessionStorage.getItem(SESSION_KEY);
+  const savedPassword = sessionStorage.getItem(API_PASSWORD_KEY);
 
-  if (active && adminApiPassword) {
-    const loaded = await loadCatalogue();
+  if (savedSession === "active" && savedPassword) {
+    adminApiPassword = savedPassword;
 
-    if (loaded) {
+    try {
+      await loadCatalogue();
       showDashboard();
       return;
-    }
 
-    sessionStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem(API_PASSWORD_KEY);
-    adminApiPassword = "";
+    } catch (error) {
+      console.error("Session restore failed:", error);
+
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(API_PASSWORD_KEY);
+
+      adminApiPassword = "";
+    }
   }
 
   $("dashboard").hidden = true;
