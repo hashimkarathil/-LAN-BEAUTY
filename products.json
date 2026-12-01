@@ -29,14 +29,14 @@
     {
       "id": "elan-003",
       "name": "Hyaluronic Acid Moisturizer",
-      "category": "Skincare",
-      "price": 399,
       "description": "Daily moisturizer that helps keep skin feeling soft, smooth and hydrated.",
+      "price": 361,
+      "category": "Skincare",
+      "style": "jar",
+      "badge": "",
       "image": "",
       "featured": false,
-      "inStock": true,
-      "style": "jar",
-      "badge": ""
+      "inStock": true
     },
     {
       "id": "elan-004",
